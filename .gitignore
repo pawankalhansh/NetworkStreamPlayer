@@ -1,0 +1,27 @@
+# Android
+*.apk
+*.ap_
+*.dex
+/build
+/app/build
+
+# Gradle
+.gradle/
+gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Local
+local.properties
+钥匙串访问
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated
+*.generated.*
