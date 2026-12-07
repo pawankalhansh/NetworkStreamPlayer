@@ -3,6 +3,7 @@ package com.example.networkstreamplayer
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         is Screen.Settings -> {
+                            BackHandler { currentScreen = Screen.Home }
                             SettingsScreen(
                                 onBack = { currentScreen = Screen.Home }
                             )

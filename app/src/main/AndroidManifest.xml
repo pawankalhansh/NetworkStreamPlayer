@@ -45,8 +45,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <!-- content:// only: file:// paths from other apps need storage permission the app doesn't request -->
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="video/*" />
             </intent-filter>
             <intent-filter>

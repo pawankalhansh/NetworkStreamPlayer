@@ -74,19 +74,40 @@ class PlayerManager(private val context: Context) {
         }
     }
 
-    /** Looks at the file extension / scheme, not any "hls"/"dash" text anywhere in the URL. */
+    /**
+     * Looks at the file extension / scheme first. For extensionless manifest URLs
+     * (e.g. .../live/hls/channel1) it falls back to whole path segments or query values
+     * named "hls"/"dash", not any "hls"/"dash" substring anywhere in the URL.
+     */
     private fun detectType(url: String): Int {
         val uri = Uri.parse(url)
         val type = Util.inferContentType(uri)
         if (type != C.CONTENT_TYPE_OTHER) return type
         // extension hidden in the query string, e.g. ...?file=stream.m3u8
         val lower = url.lowercase()
+        when {
+            lower.contains(".m3u8") -> return C.CONTENT_TYPE_HLS
+            lower.contains(".mpd") -> return C.CONTENT_TYPE_DASH
+            lower.contains(".ism/manifest") || lower.endsWith(".ism") -> return C.CONTENT_TYPE_SS
+        }
+        // Only real progressive files have an extension; don't second-guess those
+        val lastSegment = uri.lastPathSegment?.lowercase().orEmpty()
+        if (lastSegment.substringAfterLast('.', "") in PROGRESSIVE_EXTENSIONS) return C.CONTENT_TYPE_OTHER
+
+        val tokens = uri.pathSegments.map { it.lowercase() } +
+            runCatching { uri.queryParameterNames.mapNotNull { uri.getQueryParameter(it)?.lowercase() } }
+                .getOrDefault(emptyList())
         return when {
-            lower.contains(".m3u8") -> C.CONTENT_TYPE_HLS
-            lower.contains(".mpd") -> C.CONTENT_TYPE_DASH
-            lower.contains(".ism/manifest") || lower.endsWith(".ism") -> C.CONTENT_TYPE_SS
+            tokens.any { it == "hls" || it == "m3u8" } -> C.CONTENT_TYPE_HLS
+            tokens.any { it == "dash" || it == "mpd" } -> C.CONTENT_TYPE_DASH
             else -> C.CONTENT_TYPE_OTHER
         }
+    }
+
+    private companion object {
+        val PROGRESSIVE_EXTENSIONS = setOf(
+            "mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "flv", "3gp", "mp3", "m4a", "aac", "ogg", "wav"
+        )
     }
 
     fun setPlaybackSpeed(speed: Float) {

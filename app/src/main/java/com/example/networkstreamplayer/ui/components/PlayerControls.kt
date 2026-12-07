@@ -32,12 +32,16 @@ fun Player.seekClamped(targetMs: Long) {
 @Composable
 fun PlayerControls(
     player: Player,
+    showTracks: Boolean,
+    onShowTracksChange: (Boolean) -> Unit,
+    onSeekDragChange: (Boolean) -> Unit,
+    onInteraction: () -> Unit,
     onBack: () -> Unit,
     onLockToggle: () -> Unit,
     onPiP: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showTracks by remember { mutableStateOf(false) }
+    var seekDragging by remember { mutableStateOf(false) }
 
     val currentPosition = remember { mutableLongStateOf(0L) }
     val duration = remember { mutableLongStateOf(0L) }
@@ -83,7 +87,7 @@ fun PlayerControls(
                     IconButton(onClick = onLockToggle) {
                         Text("🔓", color = Color.White)
                     }
-                    IconButton(onClick = { showTracks = true }) {
+                    IconButton(onClick = { onShowTracksChange(true) }) {
                         Text("⚙", color = Color.White)
                     }
                     IconButton(onClick = onPiP) {
@@ -100,7 +104,10 @@ fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = { player.seekClamped(player.currentPosition - 10000) },
+                onClick = {
+                    onInteraction()
+                    player.seekClamped(player.currentPosition - 10000)
+                },
                 modifier = Modifier.size(56.dp)
             ) {
                 Text("⏪", color = Color.White, style = MaterialTheme.typography.headlineMedium)
@@ -108,6 +115,7 @@ fun PlayerControls(
 
             IconButton(
                 onClick = {
+                    onInteraction()
                     if (player.isPlaying) player.pause() else player.play()
                 },
                 modifier = Modifier.size(72.dp)
@@ -120,7 +128,10 @@ fun PlayerControls(
             }
 
             IconButton(
-                onClick = { player.seekClamped(player.currentPosition + 10000) },
+                onClick = {
+                    onInteraction()
+                    player.seekClamped(player.currentPosition + 10000)
+                },
                 modifier = Modifier.size(56.dp)
             ) {
                 Text("⏩", color = Color.White, style = MaterialTheme.typography.headlineMedium)
@@ -143,7 +154,15 @@ fun PlayerControls(
                         (currentPosition.longValue.toFloat() / duration.longValue).coerceIn(0f, 1f)
                     } else 0f,
                     onValueChange = { ratio ->
+                        if (!seekDragging) {
+                            seekDragging = true
+                            onSeekDragChange(true)
+                        }
                         player.seekClamped((ratio * duration.longValue).toLong())
+                    },
+                    onValueChangeFinished = {
+                        seekDragging = false
+                        onSeekDragChange(false)
                     },
                     enabled = hasDuration,
                     modifier = Modifier.fillMaxWidth(),
@@ -173,7 +192,7 @@ fun PlayerControls(
         if (showTracks) {
             TrackSelectionDialog(
                 player = player,
-                onDismiss = { showTracks = false }
+                onDismiss = { onShowTracksChange(false) }
             )
         }
     }
