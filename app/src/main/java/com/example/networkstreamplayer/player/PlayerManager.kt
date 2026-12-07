@@ -1,18 +1,17 @@
 package com.example.networkstreamplayer.player
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.common.C
-import androidx.media3.common.DrmInitData
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSourceFactory
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.drm.DrmSessionManager
-import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
-import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
-import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.smoothstreaming.SsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -31,58 +30,67 @@ class PlayerManager(private val context: Context) {
         return player!!
     }
 
+    /**
+     * @param drmUuid scheme, e.g. [C.WIDEVINE_UUID] or [C.CLEARKEY_UUID]
+     * @param drmLicenseUrl license server the player asks for keys
+     */
     fun prepareMedia(
         url: String,
         drmUuid: UUID? = null,
-        drmKey: String? = null
+        drmLicenseUrl: String? = null,
+        drmHeaders: Map<String, String> = emptyMap()
     ) {
         val player = getPlayer()
 
         val mediaItemBuilder = MediaItem.Builder().setUri(url)
 
-        // Setup DRM if provided
-        if (drmUuid != null && drmKey != null) {
+        if (drmUuid != null && !drmLicenseUrl.isNullOrBlank()) {
             val drmConfiguration = MediaItem.DrmConfiguration.Builder(drmUuid)
-                .setKeySetId(drmKey.toByteArray())
+                .setLicenseUri(drmLicenseUrl)
+                .setLicenseRequestHeaders(drmHeaders)
+                .setMultiSession(true)
                 .build()
             mediaItemBuilder.setDrmConfiguration(drmConfiguration)
         }
 
         val mediaItem = mediaItemBuilder.build()
-        val mediaSource = buildMediaSource(url, mediaItem)
-
-        player.setMediaSource(mediaSource)
+        player.setMediaSource(buildMediaSource(url, mediaItem))
         player.prepare()
     }
 
     private fun buildMediaSource(url: String, mediaItem: MediaItem): MediaSource {
-        val dataSourceFactory = DefaultDataSourceFactory(context, "NetworkStreamPlayer")
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("NetworkStreamPlayer")
+            .setAllowCrossProtocolRedirects(true)
+        // handles http(s), content://, file://, and rtmp:// (media3-datasource-rtmp)
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
 
+        return when (detectType(url)) {
+            C.CONTENT_TYPE_HLS -> HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            C.CONTENT_TYPE_DASH -> DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            C.CONTENT_TYPE_SS -> SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            C.CONTENT_TYPE_RTSP -> RtspMediaSource.Factory().createMediaSource(mediaItem)
+            else -> ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        }
+    }
+
+    /** Looks at the file extension / scheme, not any "hls"/"dash" text anywhere in the URL. */
+    private fun detectType(url: String): Int {
+        val uri = Uri.parse(url)
+        val type = Util.inferContentType(uri)
+        if (type != C.CONTENT_TYPE_OTHER) return type
+        // extension hidden in the query string, e.g. ...?file=stream.m3u8
+        val lower = url.lowercase()
         return when {
-            url.contains(".m3u8") || url.contains("hls") -> {
-                HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            }
-            url.contains(".mpd") || url.contains("dash") -> {
-                DashMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            }
-            url.contains(".ism") || url.contains("smoothstreaming") -> {
-                SsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            }
-            url.startsWith("rtsp://") -> {
-                RtspMediaSource.Factory().createMediaSource(mediaItem)
-            }
-            else -> {
-                ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-            }
+            lower.contains(".m3u8") -> C.CONTENT_TYPE_HLS
+            lower.contains(".mpd") -> C.CONTENT_TYPE_DASH
+            lower.contains(".ism/manifest") || lower.endsWith(".ism") -> C.CONTENT_TYPE_SS
+            else -> C.CONTENT_TYPE_OTHER
         }
     }
 
     fun setPlaybackSpeed(speed: Float) {
         player?.playbackParameters = PlaybackParameters(speed)
-    }
-
-    fun seekTo(positionMs: Long) {
-        player?.seekTo(positionMs)
     }
 
     fun release() {

@@ -1,7 +1,8 @@
 package com.example.networkstreamplayer.ui.components
 
-import android.util.Log
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,12 +10,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlin.math.max
-import kotlin.math.min
+
+/**
+ * Seek without going below 0 or past the end. Live streams report duration as
+ * C.TIME_UNSET (a huge negative number), so don't clamp to it; skip seeking if not seekable.
+ */
+fun Player.seekClamped(targetMs: Long) {
+    if (!isCurrentMediaItemSeekable) return
+    val dur = duration
+    var t = targetMs.coerceAtLeast(0L)
+    if (dur != C.TIME_UNSET && dur > 0) t = t.coerceAtMost(dur)
+    seekTo(t)
+}
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -26,15 +38,27 @@ fun PlayerControls(
     modifier: Modifier = Modifier
 ) {
     var showTracks by remember { mutableStateOf(false) }
-    var trackType by remember { mutableStateOf(TrackType.VIDEO) }
 
     val currentPosition = remember { mutableLongStateOf(0L) }
     val duration = remember { mutableLongStateOf(0L) }
+    // Compose state, so the play/pause icon redraws when playback changes
+    var isPlaying by remember { mutableStateOf(player.isPlaying) }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
 
     LaunchedEffect(player) {
         while (isActive) {
             currentPosition.longValue = player.currentPosition
-            duration.longValue = player.duration.coerceAtLeast(0L)
+            val d = player.duration
+            duration.longValue = if (d == C.TIME_UNSET) 0L else d.coerceAtLeast(0L)
             delay(500)
         }
     }
@@ -76,7 +100,7 @@ fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = { player.seekTo(max(0, player.currentPosition - 10000)) },
+                onClick = { player.seekClamped(player.currentPosition - 10000) },
                 modifier = Modifier.size(56.dp)
             ) {
                 Text("⏪", color = Color.White, style = MaterialTheme.typography.headlineMedium)
@@ -89,14 +113,14 @@ fun PlayerControls(
                 modifier = Modifier.size(72.dp)
             ) {
                 Text(
-                    if (player.isPlaying) "⏸" else "▶",
+                    if (isPlaying) "⏸" else "▶",
                     color = Color.White,
                     style = MaterialTheme.typography.displaySmall
                 )
             }
 
             IconButton(
-                onClick = { player.seekTo(min(player.duration, player.currentPosition + 10000)) },
+                onClick = { player.seekClamped(player.currentPosition + 10000) },
                 modifier = Modifier.size(56.dp)
             ) {
                 Text("⏩", color = Color.White, style = MaterialTheme.typography.headlineMedium)
@@ -113,11 +137,15 @@ fun PlayerControls(
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
+                val hasDuration = duration.longValue > 0
                 Slider(
-                    value = if (duration.longValue > 0) currentPosition.longValue.toFloat() / duration.longValue else 0f,
+                    value = if (hasDuration) {
+                        (currentPosition.longValue.toFloat() / duration.longValue).coerceIn(0f, 1f)
+                    } else 0f,
                     onValueChange = { ratio ->
-                        player.seekTo((ratio * duration.longValue).toLong())
+                        player.seekClamped((ratio * duration.longValue).toLong())
                     },
+                    enabled = hasDuration,
                     modifier = Modifier.fillMaxWidth(),
                     colors = SliderDefaults.colors(
                         thumbColor = MaterialTheme.colorScheme.primary,
@@ -134,7 +162,7 @@ fun PlayerControls(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        formatTime(duration.longValue),
+                        if (hasDuration) formatTime(duration.longValue) else "LIVE",
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -142,7 +170,6 @@ fun PlayerControls(
             }
         }
 
-        // Track Selection Dialog
         if (showTracks) {
             TrackSelectionDialog(
                 player = player,
@@ -158,38 +185,40 @@ fun TrackSelectionDialog(
     player: Player,
     onDismiss: () -> Unit
 ) {
-    val tracks = player.currentTracks
-    val videoFormats = remember { mutableListOf<androidx.media3.common.Format>() }
-    val audioFormats = remember { mutableListOf<androidx.media3.common.Format>() }
-    val textFormats = remember { mutableListOf<androidx.media3.common.Format>() }
-
-    LaunchedEffect(tracks) {
-        videoFormats.clear()
-        audioFormats.clear()
-        textFormats.clear()
-        for (trackGroup in tracks.groups) {
-            val format = trackGroup.getTrackFormat(0)
-            when (trackGroup.type) {
-                C.TRACK_TYPE_VIDEO -> videoFormats.add(format)
-                C.TRACK_TYPE_AUDIO -> audioFormats.add(format)
-                C.TRACK_TYPE_TEXT -> textFormats.add(format)
+    var tracks by remember { mutableStateOf(player.currentTracks) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(t: Tracks) {
+                tracks = t
             }
         }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
     }
+
+    // derived from state, so the dialog shows the tracks instead of empty lists
+    val videoFormats = remember(tracks) { formatsOf(tracks, C.TRACK_TYPE_VIDEO) }
+    val audioFormats = remember(tracks) { formatsOf(tracks, C.TRACK_TYPE_AUDIO) }
+    val textFormats = remember(tracks) { formatsOf(tracks, C.TRACK_TYPE_TEXT) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Track") },
+        title = { Text("Tracks") },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Video Tracks (${videoFormats.size})", style = MaterialTheme.typography.titleSmall)
                 videoFormats.forEachIndexed { index, format ->
-                    Text("${format.label ?: "Track $index"} - ${format.width}x${format.height}")
+                    Text("${format.label ?: "Track ${index + 1}"} - ${format.width}x${format.height}")
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Audio Tracks (${audioFormats.size})", style = MaterialTheme.typography.titleSmall)
                 audioFormats.forEachIndexed { index, format ->
-                    Text("${format.label ?: "Track $index"} - ${format.sampleMimeType}")
+                    Text("${format.label ?: format.language ?: "Track ${index + 1}"} - ${format.sampleMimeType}")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Subtitle Tracks (${textFormats.size})", style = MaterialTheme.typography.titleSmall)
+                textFormats.forEachIndexed { index, format ->
+                    Text(format.label ?: format.language ?: "Track ${index + 1}")
                 }
             }
         },
@@ -199,8 +228,11 @@ fun TrackSelectionDialog(
     )
 }
 
+private fun formatsOf(tracks: Tracks, type: Int): List<Format> =
+    tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) } }
+
 fun formatTime(ms: Long): String {
-    val totalSeconds = ms / 1000
+    val totalSeconds = ms.coerceAtLeast(0L) / 1000
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
@@ -210,5 +242,3 @@ fun formatTime(ms: Long): String {
         String.format("%02d:%02d", minutes, seconds)
     }
 }
-
-enum class TrackType { VIDEO, AUDIO, TEXT }

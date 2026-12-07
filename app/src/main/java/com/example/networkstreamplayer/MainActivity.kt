@@ -1,5 +1,6 @@
 package com.example.networkstreamplayer
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.networkstreamplayer.ui.screens.HomeScreen
 import com.example.networkstreamplayer.ui.screens.PlayerScreen
 import com.example.networkstreamplayer.ui.screens.SettingsScreen
@@ -22,8 +22,12 @@ sealed class Screen {
 
 class MainActivity : ComponentActivity() {
 
+    // Activity-level state so a link opened from another app (onNewIntent) can switch screens
+    private var currentScreen by mutableStateOf<Screen>(Screen.Home)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openFromIntent(intent)
 
         setContent {
             NetworkStreamPlayerTheme {
@@ -31,17 +35,12 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
-
                     when (val screen = currentScreen) {
                         is Screen.Home -> {
                             HomeScreen(
-                                onPlayStream = { url ->
-                                    currentScreen = Screen.Player(url)
-                                },
-                                onOpenFile = { path ->
-                                    currentScreen = Screen.Player(path)
-                                }
+                                onPlayStream = { url -> currentScreen = Screen.Player(url) },
+                                onOpenFile = { path -> currentScreen = Screen.Player(path) },
+                                onOpenSettings = { currentScreen = Screen.Settings }
                             )
                         }
                         is Screen.Player -> {
@@ -59,5 +58,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // launchMode=singleTop: a second link arrives here instead of onCreate
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openFromIntent(intent)
+    }
+
+    /** "Open with" / browser links (http, https, rtsp, video files) from the manifest filters. */
+    private fun openFromIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val data = intent.data ?: return
+        currentScreen = Screen.Player(data.toString())
     }
 }

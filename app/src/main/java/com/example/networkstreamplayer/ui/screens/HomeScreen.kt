@@ -1,5 +1,6 @@
 package com.example.networkstreamplayer.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,13 +23,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.networkstreamplayer.data.AppDatabase
 import com.example.networkstreamplayer.data.StreamHistory
 import kotlinx.coroutines.launch
-import java.net.URL
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onPlayStream: (String) -> Unit,
-    onOpenFile: (String) -> Unit
+    onOpenFile: (String) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -39,10 +40,26 @@ fun HomeScreen(
     val recentStreams by dao.getRecentStreams().collectAsStateWithLifecycle(initialValue = emptyList())
     val focusRequester = remember { FocusRequester() }
 
+    // Same action for the Play button and the keyboard "Go" key, so both save history
+    fun playUrl() {
+        val u = url.trim()
+        if (u.isBlank()) return
+        onPlayStream(u)
+        scope.launch {
+            dao.insert(StreamHistory(url = u, title = u.take(50)))
+        }
+    }
+
+    // OpenDocument + persistable permission, so the file still opens later from Recent Streams
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
+            try {
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                // provider doesn't offer lasting access; it still plays now
+            }
             val path = it.toString()
             onOpenFile(path)
             scope.launch {
@@ -55,6 +72,11 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Network Stream Player") },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Text("⚙", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary
@@ -83,23 +105,12 @@ fun HomeScreen(
                         .weight(1f)
                         .focusRequester(focusRequester),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        if (url.isNotBlank()) {
-                            onPlayStream(url)
-                        }
-                    }),
+                    keyboardActions = KeyboardActions(onGo = { playUrl() }),
                     singleLine = true
                 )
             }
             Button(
-                onClick = {
-                    if (url.isNotBlank()) {
-                        onPlayStream(url)
-                        scope.launch {
-                            dao.insert(StreamHistory(url = url, title = url.take(50)))
-                        }
-                    }
-                },
+                onClick = { playUrl() },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = url.isNotBlank()
             ) {
@@ -108,7 +119,7 @@ fun HomeScreen(
 
             // File Picker
             Button(
-                onClick = { filePickerLauncher.launch("video/*") },
+                onClick = { filePickerLauncher.launch(arrayOf("video/*")) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
