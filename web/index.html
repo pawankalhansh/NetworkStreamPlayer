@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e8710a" />
+  <title>Network Stream Player</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <!-- Home -->
+  <section id="view-home" class="view" hidden>
+    <header class="app-bar">
+      <h1>Network Stream Player</h1>
+      <a href="#/settings" class="icon-btn" title="Settings" aria-label="Settings">⚙</a>
+    </header>
+    <main class="page">
+      <form id="url-form" class="card">
+        <label for="url-input">Stream URL</label>
+        <input id="url-input" type="url" inputmode="url" autocomplete="url" spellcheck="false"
+               placeholder="https://example.com/live/stream.m3u8  (HLS, DASH, MP4, WebM…)" required />
+        <div class="row">
+          <button type="submit" class="btn primary">Play Stream</button>
+          <button type="button" id="btn-open-file" class="btn">Open Local Video File</button>
+          <input id="file-input" type="file" accept="video/*,audio/*,.mkv" hidden />
+        </div>
+        <p class="hint">Tip: drop a video file or a link anywhere on this page.</p>
+      </form>
+
+      <h2>Recent Streams</h2>
+      <ul id="recent-list" class="recent"></ul>
+      <p id="recent-empty" class="empty">No recent streams</p>
+    </main>
+  </section>
+
+  <!-- Settings -->
+  <section id="view-settings" class="view" hidden>
+    <header class="app-bar">
+      <a href="#/" class="icon-btn" title="Back" aria-label="Back">←</a>
+      <h1>Settings</h1>
+    </header>
+    <main class="page">
+      <div class="card">
+        <h2>Playback</h2>
+        <label for="set-speed">Default Playback Speed: <output id="set-speed-out"></output></label>
+        <input id="set-speed" type="range" min="0.25" max="4" step="0.25" />
+
+        <label for="set-subsize">Subtitle Font Size: <output id="set-subsize-out"></output></label>
+        <input id="set-subsize" type="range" min="10" max="30" step="1" />
+
+        <label class="switch-row">
+          <span>Background Playback
+            <small>Keep playing when the tab is hidden or the PiP window is closed</small>
+          </span>
+          <input id="set-bg" type="checkbox" />
+        </label>
+      </div>
+      <div class="card">
+        <h2>History</h2>
+        <button id="btn-clear-history" class="btn danger">Clear History</button>
+      </div>
+    </main>
+  </section>
+
+  <!-- Player -->
+  <section id="view-player" class="view player" hidden>
+    <div id="stage" class="stage">
+      <video id="video" playsinline></video>
+      <div id="spinner" class="spinner" hidden></div>
+      <div id="player-error" class="player-error" hidden></div>
+
+      <div id="controls" class="controls">
+        <div class="bar top">
+          <button id="btn-back" class="icon-btn" title="Back (Esc)">←</button>
+          <span id="player-title" class="title"></span>
+          <button id="btn-tracks" class="icon-btn" title="Tracks">⚙</button>
+          <button id="btn-pip" class="icon-btn" title="Picture-in-picture (P)">⧉</button>
+        </div>
+
+        <div id="tracks-menu" class="tracks-menu" hidden></div>
+
+        <div class="bar bottom">
+          <input id="seek" class="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek" />
+          <div class="row">
+            <button id="btn-rew" class="icon-btn" title="Back 10 s (←)">⏪</button>
+            <button id="btn-play" class="icon-btn big" title="Play / Pause (Space)">▶</button>
+            <button id="btn-fwd" class="icon-btn" title="Forward 10 s (→)">⏩</button>
+            <span id="time" class="time">00:00 / 00:00</span>
+            <span class="spacer"></span>
+            <button id="btn-mute" class="icon-btn" title="Mute (M)">🔊</button>
+            <input id="volume" class="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume" />
+            <select id="speed" class="speed" title="Playback speed" aria-label="Playback speed"></select>
+            <button id="btn-fs" class="icon-btn" title="Full screen (F)">⛶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

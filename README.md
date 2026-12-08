@@ -140,6 +140,30 @@ NetworkStreamPlayer/
 - `FOREGROUND_SERVICE` - For background playback
 - `PICTURE_IN_PICTURE` - For PiP mode
 
+## Desktop / Browser Version (Chrome & Edge)
+
+The `web/` folder is a browser version of the player. It runs in Chrome or Edge on Windows, macOS and Linux, and can be installed as a desktop app (PWA).
+
+```bash
+cd web
+npm install
+npm run dev        # open the printed http://localhost:5173 link in Chrome or Edge
+npm run build      # static site in web/dist — host it on any web server (HTTPS needed to install)
+npm run preview    # serve the built site locally
+```
+
+**Install as a desktop app:** open the site in Chrome or Edge and click the install icon in the address bar (Edge: ⋯ → Apps → Install). The installed app gets its own window and Start-menu entry, and shows up under "Open with" for .mp4, .mkv, .webm, .mov and .ogv files.
+
+**Features:** HLS (hls.js), DASH (dash.js), MP4/WebM/MKV, local files (button, drag-and-drop or "Open with"), recent streams, quality/audio/subtitle selection, speed, Picture-in-Picture, full screen, media keys, keep screen awake while playing, and the same Settings as the Android app. A link like `https://<your site>/?url=<stream URL>` starts playing right away.
+
+**Keyboard:** Space/K play-pause · ←/→ or J/L ±10 s · ↑/↓ volume · M mute · F full screen · P PiP · 0–9 jump to 0–90% · Esc back. Double-click toggles full screen; the mouse wheel changes volume.
+
+**Limits of a browser player:**
+- The stream server must allow cross-origin requests (CORS), or the browser blocks it. Streams that play in the Android app may fail here for that reason.
+- RTSP, RTMP and Smooth Streaming can't play in a browser.
+- An HTTPS page can't load `http://` streams (mixed content); use `npm run dev` locally or serve the site over HTTP for those.
+- Codec support depends on the browser (for example HEVC/H.265 and AC-3 audio vary by system). DRM streams aren't supported.
+
 ## License
 
 MIT License
