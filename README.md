@@ -162,13 +162,18 @@ npm run preview    # serve the built site locally
 
 **Features:** HLS (hls.js), DASH (dash.js), MP4/WebM/MKV, local files (button, drag-and-drop or "Open with"), recent streams, quality/audio/subtitle selection, speed, Picture-in-Picture, full screen, media keys, keep screen awake while playing, and the same Settings as the Android app. A link like `https://<your site>/?url=<stream URL>` starts playing right away.
 
+**Playlists (M3U):** click **＋ Add Playlist** and give a name and either an M3U link or a file. Choose an auto-update interval. The channel list has search, group filter and logos, and you can star channels into **Favorites**. Each playlist has update and delete buttons. Playlists are stored in the browser. Auto-update runs when the app is open, because a web page can't update in the background. Downloading a playlist link needs CORS on its server; if that fails, save the file and use **Choose File**.
+
+**DRM:** under **DRM options** in Play Stream, pick Widevine (Chrome, Edge), PlayReady (Edge only) or ClearKey. Then enter the license server URL, or for ClearKey the `kid:key` pairs in hex (keys work for DASH only). Playlists with `#KODIPROP:inputstream.adaptive.license_type/license_key` lines get these settings per channel automatically.
+
 **Keyboard:** Space/K play-pause · ←/→ or J/L ±10 s · ↑/↓ volume · M mute · F full screen · P PiP · 0–9 jump to 0–90% · Esc back. Double-click toggles full screen; the mouse wheel changes volume.
 
 **Limits of a browser player:**
 - The stream server must allow cross-origin requests (CORS), or the browser blocks it. Streams that play in the Android app may fail here for that reason.
 - RTSP, RTMP and Smooth Streaming can't play in a browser.
 - An HTTPS page can't load `http://` streams (mixed content); use `npm run dev` locally or serve the site over HTTP for those.
-- Codec support depends on the browser (for example HEVC/H.265 and AC-3 audio vary by system). DRM streams aren't supported.
+- Codec support depends on the browser (for example HEVC/H.265 and AC-3 audio vary by system). Raw MPEG-TS (`.ts`) live IPTV links don't play; HLS (`.m3u8`) versions do.
+- A web page can't set the **Referer, Cookie, Origin or User-Agent** headers; the browser always sends its own. Streams that need custom headers only play in the Android app. Kodi-style `url|User-Agent=…` suffixes in playlists are removed and the headers are ignored.
 
 ## License
 

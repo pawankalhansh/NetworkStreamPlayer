@@ -25,15 +25,15 @@ export function updateSettings(patch) {
   return next;
 }
 
-/** @returns {{url: string, title: string, at: number}[]} newest first */
+/** @returns {{url: string, title: string, at: number, drm?: object}[]} newest first */
 export function getHistory() {
   const list = read(HISTORY_KEY, []);
   return Array.isArray(list) ? list : [];
 }
 
-export function addHistory(url, title = url.slice(0, 50)) {
+export function addHistory(url, title = url.slice(0, 50), drm = null) {
   const list = getHistory().filter((h) => h.url !== url);
-  list.unshift({ url, title, at: Date.now() });
+  list.unshift({ url, title: title || url.slice(0, 50), at: Date.now(), ...(drm ? { drm } : {}) });
   localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_LIMIT)));
 }
 

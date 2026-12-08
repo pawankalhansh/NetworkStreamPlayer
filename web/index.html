@@ -19,8 +19,36 @@
     <main class="page">
       <form id="url-form" class="card">
         <label for="url-input">Stream URL</label>
-        <input id="url-input" type="url" inputmode="url" autocomplete="url" spellcheck="false"
-               placeholder="https://example.com/live/stream.m3u8  (HLS, DASH, MP4, WebM…)" required />
+        <div class="field">
+          <input id="url-input" type="url" inputmode="url" autocomplete="url" spellcheck="false"
+                 placeholder="https://example.com/live/stream.m3u8  (HLS, DASH, MP4, WebM…)" required />
+          <button type="button" class="icon-btn paste" data-paste="url-input" title="Paste" aria-label="Paste">📋</button>
+        </div>
+
+        <details id="drm-box" class="more">
+          <summary>DRM options</summary>
+          <label for="drm-scheme">DRM Scheme</label>
+          <select id="drm-scheme">
+            <option value="">None</option>
+            <option value="widevine">Widevine (Chrome, Edge)</option>
+            <option value="playready">PlayReady (Edge)</option>
+            <option value="clearkey">ClearKey</option>
+          </select>
+          <div id="drm-fields" hidden>
+            <label for="drm-license">License Server URL</label>
+            <div class="field">
+              <input id="drm-license" type="url" spellcheck="false" placeholder="https://license.example.com/…" />
+              <button type="button" class="icon-btn paste" data-paste="drm-license" title="Paste" aria-label="Paste">📋</button>
+            </div>
+            <div id="drm-keys-box">
+              <label for="drm-keys">ClearKey Keys <small>(DASH only, instead of a license URL)</small></label>
+              <textarea id="drm-keys" rows="2" spellcheck="false" placeholder="kid:key  (32 hex digits each, one pair per line)"></textarea>
+            </div>
+          </div>
+          <p class="hint">Custom Referer, Cookie, Origin and User-Agent can't be set from a web page:
+            the browser always sends its own. Streams that need them only play in the Android app.</p>
+        </details>
+
         <div class="row">
           <button type="submit" class="btn primary">Play Stream</button>
           <button type="button" id="btn-open-file" class="btn">Open Local Video File</button>
@@ -29,11 +57,67 @@
         <p class="hint">Tip: drop a video file or a link anywhere on this page.</p>
       </form>
 
+      <div class="section-head">
+        <h2>Playlists <span id="pl-total" class="badge"></span></h2>
+        <button id="btn-add-playlist" class="btn primary small">＋ Add Playlist</button>
+      </div>
+      <ul id="playlist-list" class="recent playlists"></ul>
+
       <h2>Recent Streams</h2>
       <ul id="recent-list" class="recent"></ul>
       <p id="recent-empty" class="empty">No recent streams</p>
     </main>
   </section>
+
+  <!-- Playlist / favourites channel list -->
+  <section id="view-channels" class="view" hidden>
+    <header class="app-bar">
+      <a href="#/" class="icon-btn" title="Back" aria-label="Back">←</a>
+      <h1 id="ch-title">Playlist</h1>
+      <input id="ch-search" class="search" type="search" placeholder="Search channels…" aria-label="Search channels" />
+    </header>
+    <main class="page wide">
+      <div class="row filters">
+        <select id="ch-group" aria-label="Group"></select>
+        <span id="ch-count" class="muted"></span>
+      </div>
+      <p id="ch-error" class="error" hidden></p>
+      <ul id="ch-list" class="channels"></ul>
+      <button id="ch-more" class="btn" hidden>Show more</button>
+      <p id="ch-empty" class="empty" hidden>No channels</p>
+    </main>
+  </section>
+
+  <!-- Add Playlist dialog -->
+  <dialog id="dlg-playlist" class="dialog">
+    <form id="pl-form" method="dialog">
+      <h2>Add Playlist</h2>
+      <label for="pl-name">Playlist Name</label>
+      <input id="pl-name" type="text" placeholder="My channels" />
+
+      <label for="pl-url">Playlist URL (M3U)</label>
+      <div class="field">
+        <input id="pl-url" type="url" spellcheck="false" placeholder="https://example.com/playlist.m3u" />
+        <button type="button" class="icon-btn paste" data-paste="pl-url" title="Paste" aria-label="Paste">📋</button>
+      </div>
+      <div class="row or">
+        <span class="muted">or</span>
+        <button type="button" id="pl-pick" class="btn small">Choose File…</button>
+        <span id="pl-file-name" class="muted"></span>
+        <input id="pl-file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/x-mpegurl,text/plain" hidden />
+      </div>
+
+      <label for="pl-interval">Auto-Update Interval</label>
+      <select id="pl-interval"></select>
+      <p class="hint">Updates happen when you open the app (a web page can't update in the background).</p>
+
+      <p id="pl-error" class="error" hidden></p>
+      <div class="row end">
+        <button type="button" id="pl-cancel" class="btn text">Cancel</button>
+        <button type="submit" id="pl-add" class="btn primary">Add</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Settings -->
   <section id="view-settings" class="view" hidden>

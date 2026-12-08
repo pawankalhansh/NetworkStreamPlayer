@@ -54,3 +54,34 @@ function extensionType(ext) {
   if (PROGRESSIVE_EXTENSIONS.has(ext)) return 'progressive';
   return null;
 }
+
+/**
+ * For links with no known extension (common in IPTV playlists, e.g. .../play/1234),
+ * peeks at the first bytes to tell an HLS playlist or DASH manifest from a plain video.
+ * Falls back to detectType's answer if the server can't be read.
+ */
+export async function detectTypeAsync(url) {
+  const type = detectType(url);
+  if (type !== 'progressive') return type;
+  let ext = '';
+  try { ext = extOf(new URL(url).pathname.split('/').pop() ?? ''); } catch { return type; }
+  if (!/^https?:/i.test(url) || extensionType(ext)) return type;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(url, { headers: { Range: 'bytes=0-2047' }, signal: ctrl.signal });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (/mpegurl/.test(ct)) { clearTimeout(timer); ctrl.abort(); return 'hls'; }
+    if (/dash\+xml/.test(ct)) { clearTimeout(timer); ctrl.abort(); return 'dash'; }
+    if (/^(video|audio)\//.test(ct)) { clearTimeout(timer); ctrl.abort(); return 'progressive'; }
+    // Read only the first chunk: a live video stream that ignores Range never ends.
+    const reader = res.body.getReader();
+    const { value } = await reader.read();
+    reader.cancel().catch(() => {});
+    clearTimeout(timer);
+    const head = new TextDecoder().decode(value?.slice(0, 2048)).trimStart();
+    if (head.startsWith('#EXTM3U')) return 'hls';
+    if (/<MPD[\s>]/.test(head)) return 'dash';
+  } catch { /* blocked or offline: let the player try */ }
+  return type;
+}

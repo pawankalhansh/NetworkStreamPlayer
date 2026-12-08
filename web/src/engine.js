@@ -8,11 +8,23 @@ const CORS_HINT =
   'If the link works in the Android app or VLC, the server probably doesn\'t allow ' +
   'browser playback (CORS).';
 
+const KEY_SYSTEMS = {
+  widevine: 'com.widevine.alpha',
+  playready: 'com.microsoft.playready',
+  clearkey: 'org.w3.clearkey',
+};
+const DRM_NAMES = { widevine: 'Widevine', playready: 'PlayReady', clearkey: 'ClearKey' };
+
 /**
  * @param {HTMLVideoElement} video
- * @param {{ url: string, type: string, onError: (msg: string) => void, onTracksChanged: () => void }} opts
+ * @param {{ url: string, type: string, drm?: { scheme: string, licenseUrl?: string, clearkeys?: object },
+ *           onError: (msg: string) => void, onTracksChanged: () => void }} opts
  */
-export async function createEngine(video, { url, type, onError, onTracksChanged }) {
+export async function createEngine(video, { url, type, drm, onError, onTracksChanged }) {
+  if (drm?.scheme) await checkDrmSupport(drm.scheme);
+  if (drm?.scheme && type !== 'hls' && type !== 'dash') {
+    throw new Error('DRM works only with HLS (.m3u8) and DASH (.mpd) streams.');
+  }
   switch (type) {
     case 'rtsp':
     case 'rtmp':
@@ -23,28 +35,55 @@ export async function createEngine(video, { url, type, onError, onTracksChanged 
     case 'ss':
       throw new Error("Smooth Streaming isn't supported in the browser. Try the HLS or DASH version of this stream.");
     case 'hls':
-      return createHls(video, url, onError, onTracksChanged);
+      return createHls(video, url, drm, onError, onTracksChanged);
     case 'dash':
-      return createDash(video, url, onError, onTracksChanged);
+      return createDash(video, url, drm, onError, onTracksChanged);
     default:
       return createNative(video, url, onError, onTracksChanged);
   }
 }
 
-async function createHls(video, url, onError, onTracksChanged) {
+async function checkDrmSupport(scheme) {
+  const keySystem = KEY_SYSTEMS[scheme];
+  if (!keySystem) throw new Error(`Unknown DRM scheme "${scheme}".`);
+  if (!navigator.requestMediaKeySystemAccess) throw new Error('This browser has no DRM support (it needs an https:// page).');
+  try {
+    await navigator.requestMediaKeySystemAccess(keySystem, [{
+      initDataTypes: ['cenc'],
+      videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }],
+    }]);
+  } catch {
+    throw new Error(`This browser doesn't support ${DRM_NAMES[scheme]} DRM.` +
+      (scheme === 'playready' ? ' PlayReady works in Microsoft Edge.' : ''));
+  }
+}
+
+async function createHls(video, url, drm, onError, onTracksChanged) {
   const { default: Hls } = await import('hls.js');
   if (!Hls.isSupported()) {
     // e.g. Safari: native HLS
-    if (video.canPlayType('application/vnd.apple.mpegurl')) return createNative(video, url, onError, onTracksChanged);
+    if (video.canPlayType('application/vnd.apple.mpegurl') && !drm) return createNative(video, url, onError, onTracksChanged);
     throw new Error("This browser can't play HLS streams.");
   }
 
-  const hls = new Hls({ enableWorker: true });
+  const config = { enableWorker: true };
+  if (drm?.scheme) {
+    if (!drm.licenseUrl) {
+      throw new Error('For HLS streams, DRM needs a license server URL. ClearKey keys typed in work with DASH (.mpd) streams.');
+    }
+    config.emeEnabled = true;
+    config.drmSystems = { [KEY_SYSTEMS[drm.scheme]]: { licenseUrl: drm.licenseUrl } };
+  }
+  const hls = new Hls(config);
   let mediaRecoveries = 0;
   hls.on(Hls.Events.ERROR, (_e, data) => {
     if (!data.fatal) return;
     if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries++ < 1) {
       hls.recoverMediaError();
+      return;
+    }
+    if (data.type === Hls.ErrorTypes.KEY_SYSTEM_ERROR) {
+      onError(`Can't play this stream: the DRM license was refused or couldn't be loaded (${data.details}). Check the DRM scheme and license URL.`);
       return;
     }
     const network = data.type === Hls.ErrorTypes.NETWORK_ERROR;
@@ -113,7 +152,7 @@ async function createHls(video, url, onError, onTracksChanged) {
   };
 }
 
-async function createDash(video, url, onError, onTracksChanged) {
+async function createDash(video, url, drm, onError, onTracksChanged) {
   const dashjs = await import('dashjs');
   const player = dashjs.MediaPlayer().create();
   player.updateSettings({ debug: { logLevel: 2 } }); // errors only
@@ -121,6 +160,11 @@ async function createDash(video, url, onError, onTracksChanged) {
   player.on('error', async (e) => {
     const err = e?.error ?? {};
     const msg = err.message || 'DASH playback error';
+    // dash.js protection (DRM) errors are codes 100-199
+    if ((err.code >= 100 && err.code < 200) || err.code === 24) {
+      onError(`Can't play this stream: DRM error (${msg}). Check the DRM scheme, license URL or keys.`);
+      return;
+    }
     const network = /download|xhr|fetch|manifest|not available/i.test(msg) || (err.code >= 10 && err.code <= 30);
     if (!network) { onError(`Can't play this stream: ${msg}.`); return; }
     // dash.js doesn't say why a download failed. Ask once more: an HTTP status means the
@@ -136,6 +180,14 @@ async function createDash(video, url, onError, onTracksChanged) {
   });
   for (const ev of ['streamInitialized', 'qualityChangeRendered', 'allTextTracksAdded', 'trackChangeRendered']) {
     player.on(ev, () => onTracksChanged());
+  }
+  if (drm?.scheme) {
+    const keySystem = KEY_SYSTEMS[drm.scheme];
+    const data = {};
+    if (drm.licenseUrl) data.serverURL = drm.licenseUrl;
+    if (drm.clearkeys) data.clearkeys = drm.clearkeys;
+    if (!data.serverURL && !data.clearkeys) throw new Error('DRM needs a license server URL (or ClearKey keys).');
+    player.setProtectionData({ [keySystem]: data });
   }
   player.initialize(video, url, true);
 

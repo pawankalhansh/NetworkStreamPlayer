@@ -2,7 +2,7 @@
 // wake lock, media keys and background-playback rules.
 
 import { createEngine } from './engine.js';
-import { detectType } from './detect.js';
+import { detectType, detectTypeAsync } from './detect.js';
 import { getSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,9 +32,9 @@ let active = false;
 // ---------- open / close ----------
 
 /**
- * @param {{ url?: string, file?: File, title?: string, onBack: () => void }} opts
+ * @param {{ url?: string, file?: File, title?: string, drm?: object, onBack: () => void }} opts
  */
-export async function openPlayer({ url, file, title, onBack }) {
+export async function openPlayer({ url, file, title, drm, onBack }) {
   closePlayer();
   active = true;
   onBackCb = onBack;
@@ -64,10 +64,18 @@ export async function openPlayer({ url, file, title, onBack }) {
   btnPip.hidden = !document.pictureInPictureEnabled;
 
   try {
+    const type = file ? detectType(url, file.name) : await detectTypeAsync(url);
+    if (my !== session) return;
     const e = await createEngine(video, {
       url,
-      type: detectType(url, file?.name),
-      onError: (msg) => { if (my === session) showError(msg); },
+      type,
+      drm,
+      onError: (msg) => {
+        if (my !== session) return;
+        // With wrong ClearKey keys the browser only reports a decode error
+        if (drm && /DECODE/i.test(msg)) msg += ' The stream is encrypted: check that the DRM keys or license URL are right.';
+        showError(msg);
+      },
       onTracksChanged: () => { if (my === session && !tracksMenu.hidden) renderTracks(); },
     });
     if (my !== session) { e.destroy(); return; }
@@ -226,7 +234,7 @@ video.addEventListener('play', updatePlayState);
 video.addEventListener('pause', updatePlayState);
 video.addEventListener('ended', updatePlayState);
 video.addEventListener('playing', () => { spinner.hidden = true; showError(null); });
-video.addEventListener('waiting', () => { if (active && !video.paused) spinner.hidden = false; });
+video.addEventListener('waiting', () => { if (active && !video.paused && errorBox.hidden) spinner.hidden = false; });
 video.addEventListener('pause', () => { spinner.hidden = true; });
 video.addEventListener('canplay', () => { spinner.hidden = true; });
 video.addEventListener('ratechange', syncSpeedSelect);
