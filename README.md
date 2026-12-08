@@ -142,7 +142,13 @@ NetworkStreamPlayer/
 
 ## Desktop / Browser Version (Chrome & Edge)
 
-The `web/` folder is a browser version of the player. It runs in Chrome or Edge on Windows, macOS and Linux, and can be installed as a desktop app (PWA).
+**▶ Play in your browser: https://pawankalhansh.github.io/NetworkStreamPlayer/**
+
+The `web/` folder is a browser version of the player. It runs in Chrome or Edge on Windows, macOS and Linux, and can be installed as a desktop app (PWA): open the link and click the install icon in the address bar.
+
+Because the page is served over HTTPS, the browser only plays `https://` streams from it. For `http://` streams, run it locally as shown below.
+
+To run it locally:
 
 ```bash
 cd web
